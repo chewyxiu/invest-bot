@@ -1,0 +1,7 @@
+anthropic
+python-telegram-bot
+newsapi-python
+praw
+yfinance
+schedule
+python-dotenv
