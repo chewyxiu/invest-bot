@@ -22,11 +22,9 @@ NEWS_QUERY = os.getenv("NEWS_QUERY", "stock market")
 NEWS_MAX_RESULTS = int(os.getenv("NEWS_MAX_RESULTS", "10"))
 
 # --- Reddit ---
-REDDIT_CLIENT_ID = os.getenv("REDDIT_CLIENT_ID")
-REDDIT_CLIENT_SECRET = os.getenv("REDDIT_CLIENT_SECRET")
 REDDIT_USER_AGENT = os.getenv("REDDIT_USER_AGENT", "market-bot/1.0")
 REDDIT_SUBREDDITS = os.getenv("REDDIT_SUBREDDITS", "wallstreetbets,stocks,investing,options").split(",")
-REDDIT_POST_LIMIT = int(os.getenv("REDDIT_POST_LIMIT", "25"))
+MAX_REDDIT_POSTS = int(os.getenv("MAX_REDDIT_POSTS", "100"))
 
 # --- Stock Data ---
 TICKERS = os.getenv("TICKERS", "SPY,QQQ,AAPL,TSLA").split(",")

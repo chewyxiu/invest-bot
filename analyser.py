@@ -3,22 +3,20 @@ analyser.py - Claude API synthesis engine.
 Takes collected data and returns a structured market briefing as a string.
 """
 
-from collections import Counter
-
 import anthropic
 
 from config import ANTHROPIC_API_KEY, CLAUDE_MODEL, CLAUDE_MAX_TOKENS, MIN_CONFIDENCE_SIGNALS
 
 
-def build_prompt(headlines: list[dict], posts: list[dict], prices: dict, options: dict) -> str:
+def build_prompt(headlines: list[dict], reddit_data: dict, prices: dict, options: dict) -> str:
     """
     Assemble all collected data into a single prompt string for Claude.
 
     Args:
-        headlines: Output of news_collector.fetch_headlines()
-        posts:     Output of reddit_collector.fetch_posts()
-        prices:    Output of stock_data.fetch_price_history()
-        options:   Output of stock_data.fetch_options_summary()
+        headlines:   Output of news_collector.fetch_headlines()
+        reddit_data: Output of reddit_collector.fetch_reddit()
+        prices:      Output of stock_data.fetch_price_history()
+        options:     Output of stock_data.fetch_options_summary()
 
     Returns:
         Formatted prompt string.
@@ -32,24 +30,22 @@ def build_prompt(headlines: list[dict], posts: list[dict], prices: dict, options
     headlines_block = "\n".join(headline_lines) if headline_lines else "No headlines available."
 
     # --- REDDIT BUZZ block ---
-    ticker_counter: Counter = Counter()
-    for post in posts:
-        for ticker in post.get("tickers", []):
-            ticker_counter[ticker] += 1
+    ticker_mentions = reddit_data.get("ticker_mentions", {})
+    overall_sentiment = reddit_data.get("overall_sentiment", "NEUTRAL")
+    bull_count = reddit_data.get("bull_post_count", 0)
+    bear_count = reddit_data.get("bear_post_count", 0)
+    top_posts = reddit_data.get("top_posts", [])
 
-    top_tickers = ticker_counter.most_common(20)
-    ticker_lines = [f"  {ticker}: {count} mentions" for ticker, count in top_tickers]
+    ticker_lines = [f"  {ticker}: {count} mentions" for ticker, count in list(ticker_mentions.items())[:20]]
+    post_lines = [
+        f"  [{p['sentiment']}] [{p['subreddit']}] {p['title']} (score={p['score']})"
+        for p in top_posts[:10]
+    ]
 
-    high_score_posts = [p for p in posts if p.get("score", 0) > 100]
-    post_lines = []
-    for p in high_score_posts[:10]:
-        post_lines.append(
-            f"  [{p['subreddit']}] {p['title']} (score={p['score']}, tickers={p['tickers'][:5]})"
-        )
-
-    reddit_block = "Top 20 ticker mentions:\n" + "\n".join(ticker_lines) if ticker_lines else "No ticker mentions."
+    reddit_block = f"Overall sentiment: {overall_sentiment} (bullish posts: {bull_count}, bearish posts: {bear_count})\n"
+    reddit_block += "Top ticker mentions:\n" + "\n".join(ticker_lines) if ticker_lines else "No ticker mentions."
     if post_lines:
-        reddit_block += "\n\nNoteworthy posts (score > 100):\n" + "\n".join(post_lines)
+        reddit_block += "\n\nTop posts:\n" + "\n".join(post_lines)
 
     # --- PRICE & VOLUME block ---
     price_lines = []
@@ -112,7 +108,7 @@ HIGH CONFIDENCE FILTER: Only include a play if at least {MIN_CONFIDENCE_SIGNALS}
 Produce your briefing in exactly this format (no JSON, plain text with these exact section headers):
 
 MARKET OVERVIEW
-[2-3 sentence summary of broad market conditions]
+[3-4 bullet points, one per line, each starting with "- ". Cover: broad trend, key index action, volatility/macro context, sector rotation]
 
 HIGH CONFIDENCE PLAYS
 [For each qualifying play:]
@@ -124,16 +120,13 @@ TARGET: <price or range>
 SIGNALS: <list which of the 4 signals triggered>
 THESIS: <1-2 sentence rationale>
 
-KEY LEVELS
-[Important support/resistance levels to watch]
-
 RISKS TO WATCH
-[1-3 key risks or macro factors that could invalidate plays]
+[1-3 bullet points, one per line, each starting with "- "]
 """
     return prompt
 
 
-def analyse(headlines: list[dict], posts: list[dict], prices: dict, options: dict) -> str:
+def analyse(headlines: list[dict], reddit_data: dict, prices: dict, options: dict) -> str:
     """
     Send the assembled prompt to Claude and return its response text.
 
@@ -141,7 +134,7 @@ def analyse(headlines: list[dict], posts: list[dict], prices: dict, options: dic
         Claude's market briefing as a plain string.
     """
     client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
-    prompt = build_prompt(headlines, posts, prices, options)
+    prompt = build_prompt(headlines, reddit_data, prices, options)
     msg = client.messages.create(
         model=CLAUDE_MODEL,
         max_tokens=CLAUDE_MAX_TOKENS,

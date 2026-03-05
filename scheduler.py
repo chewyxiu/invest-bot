@@ -8,7 +8,7 @@ import time
 
 from config import DAILY_RUN_TIME
 from collectors.news_collector import fetch_headlines
-from collectors.reddit_collector import fetch_posts
+from collectors.reddit_collector import fetch_reddit
 from collectors.stock_data import fetch_price_history, fetch_options_summary
 from analyser import analyse
 from bot import format_message, send_message
@@ -28,8 +28,13 @@ def run_pipeline() -> None:
     headlines = fetch_headlines()
     logger.info("Headlines collected: %d", len(headlines))
 
-    posts = fetch_posts()
-    logger.info("Reddit posts collected: %d", len(posts))
+    reddit_data = fetch_reddit()
+    logger.info(
+        "Reddit data collected: %d posts, %d tickers, overall=%s",
+        len(reddit_data.get("top_posts", [])),
+        len(reddit_data.get("ticker_mentions", {})),
+        reddit_data.get("overall_sentiment", "N/A"),
+    )
 
     prices = fetch_price_history()
     logger.info("Price histories collected: %d tickers", len(prices))
@@ -39,7 +44,7 @@ def run_pipeline() -> None:
 
     # 2. Analyse
     try:
-        briefing = analyse(headlines, posts, prices, options)
+        briefing = analyse(headlines, reddit_data, prices, options)
     except Exception:
         logger.error("Analysis failed", exc_info=True)
         return
